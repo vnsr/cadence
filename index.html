@@ -145,6 +145,19 @@ input.mini{width:60px;padding:8px;border-radius:10px;border:1px solid var(--line
 .facts{list-style:none;margin-top:8px}.facts li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;font-size:14.5px}.facts li+li{border-top:1px solid var(--line)}
 .facts span{display:flex;align-items:center;color:var(--muted)}.facts small{font-weight:500;color:var(--muted)}.okc{color:var(--ok)!important}.red{color:var(--danger)!important}
 
+/* Standortbestimmung (v1.1) */
+.scrow{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;margin:6px 0 8px}
+.scrow button{height:34px;border-radius:9px;background:var(--surface2);font-size:14px;font-weight:700;color:var(--muted)}
+.scrow button.on{background:var(--c,var(--acc));color:#fff}.scrow button.was{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c,var(--acc)) 55%,transparent)}
+.la{border-left:5px solid var(--c)}.la h3 .r{font-size:13px}
+.la .fld{margin-bottom:6px}.la .fld input{min-height:40px;padding:8px 10px;font-size:15px}
+.inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.inputs label{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.inputs span{font-size:12px;color:var(--muted);font-weight:600}.inputs input{width:100%;border:0;background:none;font-size:22px;font-weight:700;padding:0;-webkit-appearance:none;appearance:none}
+.spark{display:grid;grid-template-columns:minmax(70px,1fr) 2fr auto;align-items:center;gap:10px;padding:7px 0}.spark+.spark{border-top:1px solid var(--line)}
+.spark span{display:flex;align-items:center;color:var(--muted);font-size:14.5px}.spark svg{width:100%;height:28px;display:block}.spark b{font-size:15px;min-width:54px;text-align:right}
+.spark b small{font-weight:600;font-size:12px;margin-left:4px}
+.radar text{font-size:11px;fill:var(--muted)}
 </style>
 </head>
 <body>
@@ -515,16 +528,17 @@ Object.assign(I,{
 const PALETTE=['#D9661A','#5149C2','#0F8A8A','#8B5CC4','#2B8A5E','#D04F7C','#8A6A12','#2F6FBA','#6E675B','#C2392F'];
 const DEFAULT_AREAS=[['a-apply','Applications',12,'#D9661A'],['a-prep','Interview prep',5,'#5149C2'],['a-learn','Learning',4,'#0F8A8A'],['a-net','Networking',2,'#8B5CC4'],
   ['a-fit','Fitness',4,'#2B8A5E'],['a-family','Family',0,'#D04F7C'],['a-admin','Admin & Behörden',2,'#8A6A12'],['a-proj','Side projects',3,'#2F6FBA']];
+const LIFE_DEFAULT=['Career','Skills','Body','Mind','Family','Money','Projects'];
 const DAY0=6*60,DAY1=23*60,PXH=56; // timeline 06:00–23:00, 56 px per hour
 const APP={
-  id:'cadence',name:'Cadence',version:'1.0.3',date:'2026-10-16',dir:'cadence',
-  colls:{blocks:{label:'blocks',shard:b=>monthOf(b.day||'2000-01-01')},areas:{label:'areas'},reviews:{label:'reviews'},templates:{label:'templates'}},
-  settings:{run:null,countLabel:'',countDate:'',trendWeeks:8},
+  id:'cadence',name:'Cadence',version:'1.1.0',date:'2026-12-04',dir:'cadence',
+  colls:{blocks:{label:'blocks',shard:b=>monthOf(b.day||'2000-01-01')},areas:{label:'areas'},reviews:{label:'reviews'},templates:{label:'templates'},checks:{label:'monthly checks'}},
+  settings:{run:null,countLabel:'',countDate:'',trendWeeks:8,lifeAreas:''},
   tabs:[['day','Day',I.day],['week','Week',I.week],['add','Add',I.plus],['review','Review',I.review],['trends','Trends',I.trend]],
   addAction:'new-block',
   syncNote:'Keeps your plan on all your devices',
-  backupNote:'A backup holds all blocks, areas, reviews and templates.',
-  exportBtns:'<button class="btn small" data-act="csv">Export CSV</button>',
+  backupNote:'A backup holds all blocks, areas, reviews, monthly checks and templates.',
+  exportBtns:'<button class="btn small" data-act="csv">Export CSV</button><button class="btn small" data-act="dash-export">Send to dashboard</button>',
   about:'Hours count blocks marked done (with their actual minutes) plus anything tracked with the timer. Weeks run Monday to Sunday.',
   backupNudgeAt:60,
 };
@@ -547,14 +561,25 @@ function weekStats(mon){
   return {list,done:list.reduce((a,x)=>a+x.done,0),plan:list.reduce((a,x)=>a+x.plan,0),target:areas().reduce((a,x)=>a+(+x.target||0)*60,0),n:bs.length,skipped:bs.filter(b=>b.status==='skip').length};
 }
 function reviewFor(mon){return getRec('reviews',weekKey(mon));}
+/* ---------- Standortbestimmung: monthly scores of life areas ---------- */
+const lifeAreas=()=>{const v=(S.settings.lifeAreas||'').split(',').map(x=>x.trim()).filter(Boolean);return v.length?v:LIFE_DEFAULT;};
+const lifeColor=i=>PALETTE[i%PALETTE.length];
+const thisMonth=()=>monthOf(today());
+const addMon=(m,n)=>monthOf(addMonths(m+'-01',n));
+const monLabel=m=>new Date(dayTs(m+'-01')).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+const checkFor=m=>{const r=getRec('checks',m);return r&&!r.deleted?r:null;};
+const lastCheckBefore=m=>live('checks').filter(c=>c.id<m).sort((a,b)=>a.id<b.id?1:-1)[0]||null;
+const checkAvg=c=>{const v=lifeAreas().map(a=>+(c.scores||{})[a]).filter(x=>x>0);return v.length?v.reduce((a,b)=>a+b,0)/v.length:0;};
+const monthlyDue=()=>!checkFor(thisMonth())&&(weekday(today())>=5||+today().slice(8)>7);
+const weeklyDue=()=>weekday(today())>=5&&!reviewFor(mondayOf(today()));
 function focusFor(mon){const r=reviewFor(addDay(mon,-7));const own=reviewFor(mon);return ((own&&own.focusThis&&own.focusThis.length?own.focusThis:null)||(r&&r.focus)||[]).filter(Boolean);}
 
 /* ---------- header ---------- */
 APP.headerSub=()=>{const [,w]=isoWeek(today());const st=weekStats(mondayOf(today()));const parts=[`Week ${w}`,`${hrs(st.done)} h done`];
-  if(isDay(S.settings.countDate)){const n=diffDays(S.settings.countDate,today());if(n>=0)parts.push(`${n} days to ${S.settings.countLabel||fmtD(S.settings.countDate)}`);}
+  if(isDay(S.settings.countDate)){const n=diffDays(S.settings.countDate,today()),lb=S.settings.countLabel||fmtD(S.settings.countDate);parts.push(n>=0?`${n} days to ${lb}`:`Day ${1-n} of ${lb}`);}
   return parts.join(' · ');};
 APP.headerTitle=()=>'Cadence';
-APP.tabBadge=k=>k==='review'&&weekday(today())>=5&&!reviewFor(mondayOf(today()))?1:0;
+APP.tabBadge=k=>k==='review'?(weeklyDue()?1:0)+(monthlyDue()?1:0):0;
 
 /* ---------- running timer ---------- */
 const RUN=()=>S.settings.run;
@@ -584,6 +609,7 @@ function dayHtml(){
   const foc=focusFor(mon);
   if(foc.length)h+=`<div class="focus"><b>${I.target}This week</b><ol>${foc.map(f=>`<li>${esc(f)}</li>`).join('')}</ol></div>`;
   if(weekday(today())>=5&&!reviewFor(mondayOf(today()))&&d===today())h+=`<div class="nudge"><span>Weekend: a 5-minute review sets up next week.</span><button class="btn small" data-act="tab" data-t="review">Review</button></div>`;
+  if(monthlyDue()&&d===today())h+=`<div class="nudge"><span>New month: score your ${lifeAreas().length} life areas (Standortbestimmung, ~20 min).</span><button class="btn small" data-act="rv-month">Start</button></div>`;
   h+=runCard();
   if(!RUN()&&d===today())h+=`<div class="sec">Track now</div><div class="chips scroll" style="margin-bottom:6px">${areas().map(a=>`<button class="chip track" style="--c:${a.color}" data-act="run-start" data-v="${a.id}">${I.play}${esc(a.name)}</button>`).join('')}</div>`;
   const bs=dayBlocks(d),dm=bs.reduce((a,b)=>a+doneMin(b),0),pm=bs.reduce((a,b)=>a+planMin(b),0);
@@ -690,29 +716,70 @@ function areasView(){
 }
 
 /* ---------- review ---------- */
+function reviewSeg(){const m=VW.rmode||'week';
+  return `<div class="seg">${[['week','Weekly review'+(weeklyDue()?' •':'')],['month','Standortbestimmung'+(monthlyDue()?' •':'')]].map(([k,l])=>`<button class="${m===k?'on':''}" data-act="rv-mode" data-v="${k}">${l}</button>`).join('')}</div>`;}
 function reviewHtml(){
+  if(VW.rmode==='month')return reviewSeg()+checkHtml();
   const mon=VW.rmon||mondayOf(today()),key=weekKey(mon),r=getRec('reviews',key)||{},st=weekStats(mon),[,w]=isoWeek(mon);
-  let h=`<div class="datebar"><button class="nav" data-act="rv-nav" data-d="-1" aria-label="Previous week">${I.left}</button><div class="dl">Review week ${w}<small>${shortDate(mon)} – ${shortDate(addDay(mon,6))}</small></div><button class="nav" data-act="rv-nav" data-d="1" aria-label="Next week" ${mon>=mondayOf(today())?'disabled':''}>${I.right}</button></div>`;
+  let h=reviewSeg()+`<div class="datebar"><button class="nav" data-act="rv-nav" data-d="-1" aria-label="Previous week">${I.left}</button><div class="dl">Review week ${w}<small>${shortDate(mon)} – ${shortDate(addDay(mon,6))}</small></div><button class="nav" data-act="rv-nav" data-d="1" aria-label="Next week" ${mon>=mondayOf(today())?'disabled':''}>${I.right}</button></div>`;
   const pct=st.plan?Math.round(st.done/st.plan*100):0;
   h+=`<div class="stat"><div><span>Done</span><b>${hrs(st.done)} h</b><small>${st.target?Math.round(st.done/st.target*100)+'% of target':''}</small></div><div><span>Plan kept</span><b>${st.plan?pct+'%':'–'}</b><small>${st.skipped?st.skipped+' skipped':''}</small></div></div>`;
   const hit=st.list.filter(x=>+x.area.target>0);
   if(hit.length)h+=`<div class="card"><div class="hitlist">${hit.map(x=>{const t=x.area.target*60,ok=x.done>=t*0.95,close=x.done>=t*0.7;return `<span class="hit ${ok?'ok':close?'close':'miss'}"><i style="background:${x.area.color}"></i>${esc(x.area.name)} ${hrs(x.done)}/${hrs(t)}</span>`;}).join('')}</div></div>`;
-  h+=`<label class="fld"><span>What went well</span><textarea id="rv-wins" placeholder="Applications sent, interviews, a good gym week…">${esc(r.wins||'')}</textarea></label>
+  h+=`<div class="sec">Inputs this week<span class="r">what you control</span></div><div class="inputs">
+    <label><span>Applications</span><input id="rv-apps" inputmode="numeric" value="${esc(r.apps??'')}" placeholder="0"></label>
+    <label><span>Warm contacts</span><input id="rv-contacts" inputmode="numeric" value="${esc(r.contacts??'')}" placeholder="0"></label>
+    <label><span>Interviews</span><input id="rv-interviews" inputmode="numeric" value="${esc(r.interviews??'')}" placeholder="0"></label></div>`;
+  h+=`<label class="fld"><span>What went well (three wins)</span><textarea id="rv-wins" placeholder="Applications sent, interviews, a good gym week…">${esc(r.wins||'')}</textarea></label>
     <label class="fld"><span>What got in the way</span><textarea id="rv-block" placeholder="Be specific: what would you change?">${esc(r.blockers||'')}</textarea></label>
+    <label class="fld"><span>One lesson</span><input id="rv-lesson" value="${esc(r.lesson||'')}" placeholder="One sentence you want to remember"></label>
     <div class="sec">Energy this week</div>${chipRow('rv-energy',[[1,'1 · drained'],[2,'2'],[3,'3 · okay'],[4,'4'],[5,'5 · great']],r.energy||'')}
     <div class="sec" style="margin-top:16px">Focus for next week (up to 3)</div>
-    ${[0,1,2].map(i=>`<label class="fld"><input id="rv-f${i}" value="${esc((r.focus||[])[i]||'')}" placeholder="${['e.g. 5 applications to public-sector roles','e.g. Two mock interviews in German','e.g. Gym Mon/Wed/Fri'][i]}"></label>`).join('')}
+    ${[0,1,2].map(i=>`<label class="fld"><input id="rv-f${i}" value="${esc((r.focus||[])[i]||'')}" placeholder="${['e.g. 4 tailored applications','e.g. Two mock interviews in German','e.g. Gym Mon/Wed/Fri'][i]}"></label>`).join('')}
     <button class="btn primary" style="width:100%" data-act="rv-save">Save review</button>`;
   const past=live('reviews').filter(x=>x.id!==key).sort((a,b)=>a.id<b.id?1:-1).slice(0,12);
-  if(past.length)h+=`<div class="sec" style="margin-top:20px">Earlier reviews</div><ul class="list">${past.map(x=>`<li><button class="it" data-act="rv-open" data-v="${x.mon}"><span class="nm"><b>Week ${x.id.slice(6)} · ${hrs(x.done||0)} h${x.energy?' · energy '+x.energy:''}</b><small>${esc((x.wins||'').split('\n')[0]||'–')}</small></span></button></li>`).join('')}</ul>`;
+  if(past.length)h+=`<div class="sec" style="margin-top:20px">Earlier reviews</div><ul class="list">${past.map(x=>`<li><button class="it" data-act="rv-open" data-v="${x.mon}"><span class="nm"><b>Week ${x.id.slice(6)} · ${hrs(x.done||0)} h${x.energy?' · energy '+x.energy:''}${x.apps!=null&&x.apps!==''?' · '+plural(+x.apps,'application'):''}</b><small>${esc((x.wins||'').split('\n')[0]||'–')}</small></span></button></li>`).join('')}</ul>`;
   return h;
 }
+
+/* ---------- Standortbestimmung (monthly check) ---------- */
+let CK=null; // draft of the month being scored
+function ckDraft(m){if(!CK||CK.id!==m){const c=checkFor(m);CK=c?JSON.parse(JSON.stringify(c)):{id:m,month:m,scores:{},notes:{}};CK.scores=CK.scores||{};CK.notes=CK.notes||{};}return CK;}
+function radarSvg(cur,prev){
+  const as=lifeAreas(),n=as.length;if(n<3)return '';
+  const W=320,H=270,cx=W/2,cy=H/2+4,R=92,pt=(i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n,r=R*(v/10);return [cx+r*Math.cos(a),cy+r*Math.sin(a)];};
+  let s=`<svg class="chart radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scores by life area">`;
+  [2.5,5,7.5,10].forEach(v=>s+=`<polygon points="${as.map((_,i)=>pt(i,v).join(',')).join(' ')}" fill="none" stroke="var(--line)"/>`);
+  as.forEach((a,i)=>{const [x,y]=pt(i,10),[lx,ly]=pt(i,12.3);s+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--line)"/><text x="${lx}" y="${ly+4}" text-anchor="${Math.abs(lx-cx)<8?'middle':lx<cx?'end':'start'}">${esc(a)}${cur&&+cur.scores[a]?' '+cur.scores[a]:''}</text>`;});
+  const poly=(c,st)=>{if(!as.some(a=>+(c.scores||{})[a]>0))return '';
+    return `<polygon points="${as.map((a,i)=>pt(i,+(c.scores||{})[a]||0).join(',')).join(' ')}" ${st}/>`;};
+  if(prev)s+=poly(prev,'fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3"');
+  if(cur)s+=poly(cur,'fill="color-mix(in srgb,var(--acc) 18%,transparent)" stroke="var(--acc)" stroke-width="2.5"');
+  return s+'</svg>';
+}
+function checkHtml(){
+  const m=VW.cmon||thisMonth(),d=ckDraft(m),prev=lastCheckBefore(m),saved=checkFor(m);
+  let h=`<div class="datebar"><button class="nav" data-act="ck-nav" data-d="-1" aria-label="Previous month">${I.left}</button><div class="dl">${esc(monLabel(m))}<small>${saved?'Saved '+esc(dayLabel(dayKey(saved.updatedAt)).toLowerCase()):'Score 1–10, then one step for +1'}</small></div><button class="nav" data-act="ck-nav" data-d="1" aria-label="Next month" ${m>=thisMonth()?'disabled':''}>${I.right}</button></div>`;
+  const avg=checkAvg(d),pavg=prev?checkAvg(prev):0;
+  h+=`<div class="stat"><div><span>Average</span><b>${avg?String(r1(avg)).replace('.',','):'–'}</b><small>of 10</small></div><div><span>${prev?'Change since '+esc(monLabel(prev.id).split(' ')[0]):'First check'}</span><b>${avg&&pavg?(avg>=pavg?'+':'')+String(r1(avg-pavg)).replace('.',','):'–'}</b><small>${prev?'points':'baseline'}</small></div></div>`;
+  if(Object.keys(d.scores).length||prev)h+=`<div class="card"><h3>Where you stand<span class="r">${prev?'dashed = '+esc(monLabel(prev.id).split(' ')[0]):''}</span></h3>${radarSvg(d,prev)}</div>`;
+  lifeAreas().forEach((a,i)=>{const v=+d.scores[a]||0,pv=prev?+(prev.scores||{})[a]||0:0,nt=d.notes[a]||{};
+    h+=`<div class="card la" style="--c:${lifeColor(i)}"><h3>${esc(a)}<span class="r">${pv?'last '+pv:''}${pv&&v?` · ${v-pv>=0?'+':''}${v-pv}`:''}</span></h3>
+      <div class="scrow" style="--c:${lifeColor(i)}">${Array.from({length:10},(_,k)=>k+1).map(k=>`<button class="${v===k?'on':''} ${pv===k&&v!==k?'was':''}" data-act="ck-score" data-a="${esc(a)}" data-v="${k}" aria-label="${esc(a)} ${k}">${k}</button>`).join('')}</div>
+      <label class="fld"><input class="ck-why" data-a="${esc(a)}" value="${esc(nt.why||'')}" placeholder="Why this score?"></label>
+      <label class="fld"><input class="ck-next" data-a="${esc(a)}" value="${esc(nt.next||'')}" placeholder="One step for +1 next month"></label></div>`;});
+  h+=`<button class="btn primary" style="width:100%" data-act="ck-save">Save ${esc(monLabel(m).split(' ')[0])} check</button>
+    <p class="hint" style="margin-top:10px">Only the trend matters: a 5 that becomes a 6 is a good month. Rename the areas in Settings.</p>`;
+  if(prev&&lifeAreas().some(a=>(prev.notes||{})[a]&&prev.notes[a].next))h+=`<div class="card"><h3>${I.target}Steps you set last time</h3><ul class="facts">${lifeAreas().filter(a=>(prev.notes||{})[a]&&prev.notes[a].next).map(a=>`<li><span>${esc(a)}</span><b style="font-weight:500;text-align:right">${esc(prev.notes[a].next)}</b></li>`).join('')}</ul></div>`;
+  return h;
+}
+function readCK(){if(!CK)return;$$('.ck-why').forEach(el=>{const a=el.dataset.a;CK.notes[a]={...(CK.notes[a]||{}),why:el.value.trim()};});$$('.ck-next').forEach(el=>{const a=el.dataset.a;CK.notes[a]={...(CK.notes[a]||{}),next:el.value.trim()};});}
 
 /* ---------- trends ---------- */
 function trendsHtml(){
   const n=S.settings.trendWeeks||8,cur=mondayOf(today()),mons=Array.from({length:n},(_,i)=>addDay(cur,-7*(n-1-i)));
   const stats=mons.map(m=>weekStats(m));const as=areas();
-  if(!blocks().length)return `<div class="empty">Trends appear after your first week of blocks.</div>`;
+  if(!blocks().length&&!live('checks').length&&!live('reviews').length)return `<div class="empty">Trends appear after your first week of blocks or your first monthly check.</div>`;
   let h=`<div class="chips" style="margin-bottom:12px">${[4,8,12,26].map(k=>`<button class="chip ${n===k?'on':''}" data-act="tr-n" data-v="${k}">${k} weeks</button>`).join('')}</div>`;
   const W=340,H=170,pl=26,pb=18,pt=8,max=Math.max(1,...stats.map(s=>Math.max(s.done,s.target)))/60*1.1,bw=(W-pl)/n,Y=v=>pt+(H-pt-pb)*(1-v/max);
   let svg=`<svg class="chart" viewBox="0 0 ${W} ${H}">`;const step=max>40?10:max>16?5:2;
@@ -730,7 +797,45 @@ function trendsHtml(){
   if(en.filter(Boolean).length>=2){const E=v=>8+(64)*(1-(v-1)/4);let s=`<svg class="chart" viewBox="0 0 ${W} 90">`;[1,3,5].forEach(v=>s+=`<line class="gl" x1="${pl}" x2="${W}" y1="${E(v)}" y2="${E(v)}"/><text x="${pl-4}" y="${E(v)+3}" text-anchor="end">${v}</text>`);
     const pts=en.map((v,i)=>v?[pl+i*bw+bw/2,E(v)]:null).filter(Boolean);s+=`<polyline fill="none" stroke="var(--acc)" stroke-width="2.5" points="${pts.map(p=>p.join(',')).join(' ')}"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="var(--acc)"/>`).join('')+'</svg>';
     h+=`<div class="card"><h3>Energy (from reviews)</h3>${s}</div>`;}
+  h+=inputsCard(mons)+lifeTrendCard();
   return h;
+}
+function inputsCard(mons){
+  const rs=mons.map(m=>reviewFor(m)),keys=[['apps','Applications','var(--acc)'],['contacts','Warm contacts','#8B5CC4'],['interviews','Interviews','#2B8A5E']];
+  if(!rs.some(r=>r&&keys.some(([k])=>r[k]!=null&&r[k]!=='')))return '';
+  const n=mons.length,W=340,H=140,pl=22,pb=18,pt=8,max=Math.max(4,...rs.map(r=>r?Math.max(...keys.map(([k])=>+r[k]||0)):0))*1.15,bw=(W-pl)/n,Y=v=>pt+(H-pt-pb)*(1-v/max);
+  let s=`<svg class="chart" viewBox="0 0 ${W} ${H}">`;const step=max>20?5:max>8?2:1;
+  for(let v=0;v<=max;v+=step)s+=`<line class="gl" x1="${pl}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${pl-4}" y="${Y(v)+3}" text-anchor="end">${v}</text>`;
+  rs.forEach((r,i)=>{const x0=pl+i*bw+bw*.12,w=bw*.76/3;if(r)keys.forEach(([k,l,c],j)=>{const v=+r[k]||0;if(v)s+=`<rect x="${x0+j*w}" y="${Y(v)}" width="${w-1}" height="${Y(0)-Y(v)}" rx="1.5" fill="${c}"><title>${l}: ${v}</title></rect>`;});
+    if(i%Math.ceil(n/8)===0||i===n-1)s+=`<text x="${x0+bw*.38}" y="${H-4}" text-anchor="middle">${isoWeek(mons[i])[1]}</text>`;});
+  s+='</svg>';
+  return `<div class="card"><h3>Inputs per week<span class="r">from reviews</span></h3>${s}<div class="legend">${keys.map(([,l,c])=>`<span><i style="background:${c}"></i>${l}</span>`).join('')}</div></div>`;
+}
+function lifeTrendCard(){
+  const cs=live('checks').sort((a,b)=>a.id<b.id?-1:1).slice(-12);if(!cs.length)return '';
+  const as=lifeAreas(),W=160,H=28,X=i=>cs.length<2?W/2:4+i*(W-8)/(cs.length-1),Y=v=>H-3-(H-6)*(v-1)/9;
+  const last=cs[cs.length-1],prev=cs[cs.length-2];
+  return `<div class="card"><h3>${I.target}Standortbestimmung<span class="r">${cs.length} ${cs.length===1?'month':'months'}</span></h3>${as.map((a,i)=>{
+    const pts=cs.map((c,k)=>+(c.scores||{})[a]>0?[X(k),Y(+c.scores[a])]:null).filter(Boolean),v=+(last.scores||{})[a]||0,pv=prev?+(prev.scores||{})[a]||0:0,dl=v&&pv?v-pv:null;
+    return `<div class="spark"><span><i class="sw2" style="background:${lifeColor(i)}"></i>${esc(a)}</span><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${Y(5)}" y2="${Y(5)}" stroke="var(--line)" stroke-dasharray="3 3"/>${pts.length>1?`<polyline fill="none" stroke="${lifeColor(i)}" stroke-width="2" vector-effect="non-scaling-stroke" points="${pts.map(p=>p.join(',')).join(' ')}"/>`:''}${pts.length?`<circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="3" fill="${lifeColor(i)}"/>`:''}</svg><b>${v||'–'}${dl!=null?`<small class="${dl>0?'okc':dl<0?'red':''}">${dl>0?'+':''}${dl}</small>`:''}</b></div>`;}).join('')}
+    <p class="muted small" style="margin-top:6px">Dashed line = 5. Latest: ${esc(monLabel(last.id))}.</p></div>`;
+}
+
+/* ---------- export for the web dashboard ---------- */
+function dashPacket(){
+  const mons=new Set(live('reviews').map(r=>r.mon));
+  for(let i=0;i<26;i++){const m=addDay(mondayOf(today()),-7*i);if(weekBlocks(m).some(b=>doneMin(b)))mons.add(m);}
+  const weeks=[...mons].filter(m=>m&&m<=mondayOf(today())).sort().map(m=>{const r=reviewFor(m)||{},st=weekStats(m),areasH={};
+    st.list.forEach(x=>{if(x.done)areasH[x.area.name]=r1(x.done/60);});
+    const n=v=>v===''||v==null?null:+v;
+    return {week:weekKey(m),mon:m,done_h:r1(st.done/60),target_h:r1(st.target/60),apps:n(r.apps),contacts:n(r.contacts),interviews:n(r.interviews),energy:n(r.energy),areas:areasH};});
+  const months=live('checks').sort((a,b)=>a.id<b.id?-1:1).map(c=>({month:c.id,scores:Object.fromEntries(lifeAreas().filter(a=>+(c.scores||{})[a]>0).map(a=>[a,+c.scores[a]]))}));
+  return {app:'cadence',kind:'sprint',v:1,exportedAt:new Date().toISOString(),weeks,months};
+}
+async function dashExport(){
+  const text=JSON.stringify(dashPacket());
+  try{await navigator.clipboard.writeText(text);toast('Copied. Paste it into the dashboard\'s import box.');}
+  catch(e){shareText('Cadence for dashboard',text);}
 }
 
 APP.main=tab=>tab==='week'?weekHtml():tab==='review'?reviewHtml():tab==='trends'?trendsHtml():dayHtml();
@@ -743,8 +848,11 @@ APP.init=()=>{
 };
 APP.settingsTop=()=>`<div class="set-sec">Planner</div><ul class="list"><li><button class="it" data-act="areas"><span class="nm"><b>Areas & weekly targets</b><small>${areas().length} areas, ${areas().reduce((a,x)=>a+(+x.target||0),0)} h/week target</small></span>${I.right.replace('<svg','<svg style="width:18px;height:18px;color:var(--muted)"')}</button></li></ul>
   <div class="g2"><label class="fld"><span>Countdown label</span><input id="s-cl" value="${esc(S.settings.countLabel)}" placeholder="e.g. new job"></label><label class="fld"><span>Countdown date</span><input id="s-cd" type="date" value="${esc(S.settings.countDate)}"></label></div>
-  <p class="hint">Shown in the header, e.g. "47 days to new job".</p>`;
-APP.settingsMount=()=>{[['s-cl','countLabel'],['s-cd','countDate']].forEach(([id,k])=>{const el=$('#'+id);if(el)el.addEventListener('change',()=>{S.settings[k]=el.value.trim();save();renderHeader();});});};
+  <p class="hint">Shown in the header: a future date counts down ("47 days to new job"), a past date counts up ("Day 12 of job search").</p>
+  <label class="fld"><span>Life areas for the monthly check (comma separated)</span><input id="s-la" value="${esc(lifeAreas().join(', '))}"></label>
+  <p class="hint">Renaming an area starts a new line in the trends; past scores keep their old name.</p>`;
+APP.settingsMount=()=>{[['s-cl','countLabel'],['s-cd','countDate']].forEach(([id,k])=>{const el=$('#'+id);if(el)el.addEventListener('change',()=>{S.settings[k]=el.value.trim();save();renderHeader();});});
+  const la=$('#s-la');if(la)la.addEventListener('change',()=>{const v=la.value.split(',').map(x=>x.trim()).filter(Boolean);S.settings.lifeAreas=v.length>=3?v.join(', '):'';if(v.length&&v.length<3)toast('Use at least 3 areas. Defaults restored.');CK=null;save();la.value=lifeAreas().join(', ');});};
 
 function exportCsv(){
   const q=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
@@ -793,12 +901,24 @@ Object.assign(A,{
   'rv-open':b=>{VW.rmon=b.dataset.v;scrollMain(0);render();},
   'rv-energy':b=>{window._en=+pickChip(b);},
   'rv-save':()=>{const mon=VW.rmon||mondayOf(today()),key=weekKey(mon),old=getRec('reviews',key)||{},st=weekStats(mon);
-    const r={...old,id:key,mon,wins:$('#rv-wins').value.trim(),blockers:$('#rv-block').value.trim(),energy:window._en||old.energy||'',focus:[0,1,2].map(i=>$('#rv-f'+i).value.trim()).filter(Boolean),done:st.done,plan:st.plan,target:st.target};
+    const cnt=id=>{const v=$('#'+id).value.trim();if(v==='')return '';const n=Math.round(num(v));return isFinite(n)&&n>=0?n:'';};
+    const r={...old,id:key,mon,wins:$('#rv-wins').value.trim(),blockers:$('#rv-block').value.trim(),lesson:$('#rv-lesson').value.trim(),apps:cnt('rv-apps'),contacts:cnt('rv-contacts'),interviews:cnt('rv-interviews'),energy:window._en||old.energy||'',focus:[0,1,2].map(i=>$('#rv-f'+i).value.trim()).filter(Boolean),done:st.done,plan:st.plan,target:st.target};
     window._en=null;putRec('reviews',r);vib();toast('Review saved. The focus shows on next week\'s days.');render();},
   'tr-n':b=>{S.settings.trendWeeks=+b.dataset.v;save();render();},
+  'rv-mode':b=>{if(VW.rmode==='month')readCK();VW.rmode=b.dataset.v;scrollMain(0);render();},
+  'rv-month':()=>{VIEW.tab='review';VW.rmode='month';VW.cmon=thisMonth();scrollMain(0);render();},
+  'ck-nav':b=>{readCK();VW.cmon=addMon(VW.cmon||thisMonth(),+b.dataset.d);CK=null;scrollMain(0);render();},
+  'ck-score':b=>{readCK();const a=b.dataset.a,v=+b.dataset.v;CK.scores[a]=CK.scores[a]===v?0:v;if(!CK.scores[a])delete CK.scores[a];const y=mainEl().scrollTop;render();scrollMain(y);},
+  'ck-save':()=>{readCK();const as=lifeAreas(),miss=as.filter(a=>!(+CK.scores[a]>0));
+    if(miss.length===as.length)return toast('Give at least one area a score.');
+    if(miss.length&&!confirm(`${plural(miss.length,'area')} without a score (${miss.join(', ')}). Save anyway?`))return;
+    const old=checkFor(CK.id)||{};putRec('checks',{...old,id:CK.id,month:CK.id,scores:{...CK.scores},notes:JSON.parse(JSON.stringify(CK.notes))});vib();toast('Monthly check saved');CK=null;scrollMain(0);render();},
+  'dash-export':()=>dashExport(),
   csv:()=>exportCsv(),
   noop:()=>{},
 });
+// keep typed notes of an unsaved monthly check when switching tabs
+{const _tab=A.tab;A.tab=b=>{if(VIEW.tab==='review'&&VW.rmode==='month')readCK();_tab(b);};}
 coreStart();
 
 </script>
